@@ -1,0 +1,23 @@
+{
+  "name": "meroshare-apply",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Browserless MeroShare IPO auto-apply: talks to the MeroShare API directly.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "apply": "node --disable-warning=ExperimentalWarning src/index.ts apply",
+    "dry-run": "node --disable-warning=ExperimentalWarning src/index.ts apply --dry-run",
+    "list": "node --disable-warning=ExperimentalWarning src/index.ts list",
+    "results": "node --disable-warning=ExperimentalWarning src/index.ts results",
+    "dps": "node --disable-warning=ExperimentalWarning src/index.ts dps",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  },
+  "license": "MIT"
+}
