@@ -1,0 +1,35 @@
+{
+  "settings": {
+    "shareTypes": ["IPO"],
+    "shareGroups": ["Ordinary Shares"],
+    "skipScrips": [],
+    "notifyWhen": "changes",
+    "ntfyTopic": "",
+    "telegramBotToken": "",
+    "telegramChatId": ""
+  },
+  "accounts": [
+    {
+      "name": "Me",
+      "dp": "19000",
+      "username": "00614591",
+      "password": "your-meroshare-password",
+      "crn": "00984478",
+      "pin": "1234",
+      "kitta": "min",
+      "bank": "",
+      "enabled": true
+    },
+    {
+      "name": "Mom",
+      "dp": "13200",
+      "username": "01234567",
+      "password": "her-meroshare-password",
+      "crn": "R00123456",
+      "pin": "5678",
+      "kitta": 10,
+      "bank": "Nabil",
+      "enabled": false
+    }
+  ]
+}
