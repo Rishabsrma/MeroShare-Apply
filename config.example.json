@@ -4,6 +4,7 @@
     "shareGroups": ["Ordinary Shares"],
     "skipScrips": [],
     "notifyWhen": "changes",
+    "concurrency": 3,
     "ntfyTopic": "",
     "telegramBotToken": "",
     "telegramChatId": ""

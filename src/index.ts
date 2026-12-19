@@ -1,9 +1,9 @@
 import { loadConfig } from "./config.ts";
-import type { Account, Config, Settings } from "./config.ts";
+import type { Config } from "./config.ts";
 import { MeroShare, listDPs } from "./meroshare.ts";
-import type { Bank, BankDetail, Issue } from "./meroshare.ts";
 import { errorText, log } from "./log.ts";
 import { notify } from "./notify.ts";
+import { applyAll, checkAll, selectAccounts } from "./runner.ts";
 
 const HELP = `
 MeroShare auto-apply (no browser)
@@ -47,169 +47,36 @@ function parseArgs(argv: string[]): Args {
   return args;
 }
 
-function selectAccounts(config: Config, name?: string): Account[] {
-  if (name) {
-    const match = config.accounts.filter((a) => a.name.toLowerCase() === name.toLowerCase());
-    if (!match.length) throw new Error(`No account named "${name}" in config.json.`);
-    return match;
-  }
-  return config.accounts.filter((a) => a.enabled);
-}
-
-function filterReason(issue: Issue, s: Settings): string | undefined {
-  if (!s.shareTypes.includes(issue.shareTypeName)) return `type is ${issue.shareTypeName}`;
-  if (!s.shareGroups.includes(issue.shareGroupName)) return `group is ${issue.shareGroupName}`;
-  if (s.skipScrips.includes(issue.scrip.toUpperCase())) return "in skipScrips";
-  return undefined;
-}
-
-async function kittaFor(ms: MeroShare, issue: Issue, wanted: number | "min"): Promise<number> {
-  let min = 10;
-  let max = Number.POSITIVE_INFINITY;
-  try {
-    const d = await ms.issueDetail(issue.companyShareId);
-    min = Number(d.minUnit) || min;
-    max = Number(d.maxUnit) || max;
-  } catch (e) {
-    log(`Could not read min/max kitta, using ${min}: ${errorText(e)}`);
-  }
-  if (wanted === "min") return min;
-  const kitta = Math.min(Math.max(wanted, min), max);
-  if (kitta !== wanted) log(`Kitta changed from ${wanted} to ${kitta} (allowed ${min}-${max})`);
-  return kitta;
-}
-
-interface Outcome {
-  account: string;
-  applied: string[];
-  failed: string[];
-  error?: string;
-}
-
-async function applyForAccount(acc: Account, settings: Settings, dryRun: boolean): Promise<Outcome> {
-  const out: Outcome = { account: acc.name, applied: [], failed: [] };
-  const ms = new MeroShare();
-  const tag = `[${acc.name}]`;
-  try {
-    await ms.login(acc.dp, acc.username, acc.password);
-    const own = await ms.ownDetail();
-    log(`${tag} Logged in as ${own.name}.`);
-
-    const issues = await ms.openIssues();
-    if (!issues.length) log(`${tag} No open issues right now.`);
-
-    let payFrom: { bank: Bank; detail: BankDetail } | undefined;
-
-    for (const issue of issues) {
-      const label = `${issue.scrip} (${issue.companyName})`;
-      const reason = filterReason(issue, settings);
-      if (reason) {
-        log(`${tag} Skipped ${label}: ${reason}`);
-        continue;
-      }
-      if (issue.action) {
-        log(`${tag} Already applied to ${label} (${issue.action})`);
-        continue;
-      }
-
-      try {
-        if (!payFrom) {
-          const acct = await ms.bankAccount(acc.bank);
-          if (acct.note) log(`${tag} ${acct.note}`);
-          payFrom = acct;
-        }
-        const kitta = await kittaFor(ms, issue, acc.kitta);
-
-        if (dryRun) {
-          log(`${tag} Dry run: would apply ${kitta} kitta to ${label} from ${payFrom.bank.name}`);
-          out.applied.push(`${issue.scrip} x${kitta} (dry run)`);
-          continue;
-        }
-
-        const msg = await ms.apply({
-          own,
-          bank: payFrom.bank,
-          detail: payFrom.detail,
-          issue,
-          kitta,
-          crn: acc.crn,
-          pin: acc.pin,
-        });
-        log(`${tag} Applied ${kitta} kitta to ${label}: ${msg}`);
-        out.applied.push(`${issue.scrip} x${kitta}`);
-      } catch (e) {
-        log(`${tag} Failed to apply to ${label}: ${errorText(e)}`);
-        out.failed.push(`${issue.scrip}: ${errorText(e)}`);
-      }
-    }
-  } catch (e) {
-    out.error = errorText(e);
-    log(`${tag} ${out.error}`);
-  } finally {
-    await ms.logout();
-  }
-  return out;
-}
-
 async function cmdApply(config: Config, args: Args): Promise<number> {
-  const accounts = selectAccounts(config, args.account);
-  log(`Starting${args.dryRun ? " (dry run)" : ""} for ${accounts.length} account(s)...`);
-
-  const outcomes: Outcome[] = [];
-  for (const acc of accounts) outcomes.push(await applyForAccount(acc, config.settings, args.dryRun));
-
-  const lines = outcomes.map((o) => {
-    if (o.error) return `${o.account}: error: ${o.error}`;
-    const parts: string[] = [];
-    if (o.applied.length) parts.push(`applied ${o.applied.join(", ")}`);
-    if (o.failed.length) parts.push(`failed ${o.failed.join("; ")}`);
-    return `${o.account}: ${parts.join(" | ") || "nothing new"}`;
-  });
-  const summary = lines.join("\n");
-  log(`Summary:\n${summary}`);
-
-  const changed = outcomes.some((o) => o.error || o.applied.length || o.failed.length);
-  const { notifyWhen } = config.settings;
-  if (!args.dryRun && (notifyWhen === "always" || (notifyWhen === "changes" && changed))) {
-    await notify(config.settings, "MeroShare IPO", summary);
-  }
-
-  log("Done.");
-  return outcomes.some((o) => o.error || o.failed.length) ? 1 : 0;
+  const accounts = selectAccounts(config, args.account ? [args.account] : undefined);
+  const { failed } = await applyAll(config, accounts, { dryRun: args.dryRun });
+  return failed ? 1 : 0;
 }
 
 async function cmdList(config: Config, args: Args): Promise<number> {
-  let code = 0;
-  for (const acc of selectAccounts(config, args.account)) {
-    const ms = new MeroShare();
-    try {
-      await ms.login(acc.dp, acc.username, acc.password);
-      const issues = await ms.openIssues();
-      console.log(`\n${acc.name}: ${issues.length} open issue(s)`);
-      for (const i of issues) {
-        const state = i.action
-          ? `applied (${i.action})`
-          : filterReason(i, config.settings)
-            ? `ignored: ${filterReason(i, config.settings)}`
-            : "will apply";
-        console.log(
-          `  ${i.scrip.padEnd(8)} ${i.companyName.slice(0, 40).padEnd(40)} ${`${i.shareTypeName}/${i.shareGroupName}`.padEnd(24)} closes ${i.issueCloseDate ?? "?"}  ${state}`,
-        );
-      }
-    } catch (e) {
-      console.log(`\n${acc.name}: ${errorText(e)}`);
-      code = 1;
-    } finally {
-      await ms.logout();
+  const accounts = selectAccounts(config, args.account ? [args.account] : undefined);
+  const checks = await checkAll(config, accounts);
+  for (const c of checks) {
+    if (c.error) {
+      console.log(`\n${c.account}: ${c.error}`);
+      continue;
+    }
+    console.log(`\n${c.account}: ${c.issues.length} open issue(s)`);
+    for (const i of c.issues) {
+      const state =
+        i.state === "applied" ? `applied (${i.note})` : i.state === "ignored" ? `ignored: ${i.note}` : "will apply";
+      console.log(
+        `  ${i.scrip.padEnd(8)} ${i.companyName.slice(0, 40).padEnd(40)} ${`${i.shareTypeName}/${i.shareGroupName}`.padEnd(24)} closes ${i.issueCloseDate ?? "?"}  ${state}`,
+      );
     }
   }
-  return code;
+  return checks.some((c) => c.error) ? 1 : 0;
 }
 
 async function cmdResults(config: Config, args: Args): Promise<number> {
   let code = 0;
   const report: string[] = [];
-  for (const acc of selectAccounts(config, args.account)) {
+  for (const acc of selectAccounts(config, args.account ? [args.account] : undefined)) {
     const ms = new MeroShare();
     try {
       await ms.login(acc.dp, acc.username, acc.password);
