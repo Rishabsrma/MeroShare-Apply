@@ -13,6 +13,7 @@
     "list": "node --disable-warning=ExperimentalWarning src/index.ts list",
     "results": "node --disable-warning=ExperimentalWarning src/index.ts results",
     "dps": "node --disable-warning=ExperimentalWarning src/index.ts dps",
+    "web": "node --disable-warning=ExperimentalWarning src/server.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

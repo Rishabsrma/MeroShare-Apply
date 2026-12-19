@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeroShare Apply</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --text: #1c2230;
+    --muted: #677084;
+    --line: #e2e5ea;
+    --accent: #2563eb;
+    --accent-text: #ffffff;
+    --ok: #17703a;
+    --ok-bg: #e3f3e8;
+    --info: #1e4fb8;
+    --info-bg: #e5edfd;
+    --warn: #8a5a00;
+    --warn-bg: #fdf1d6;
+    --err: #b42318;
+    --err-bg: #fde8e6;
+    --idle: #4b5465;
+    --idle-bg: #eceef2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b;
+      --card: #1a1e26;
+      --text: #e6e8ec;
+      --muted: #949bab;
+      --line: #2b313c;
+      --accent: #3b82f6;
+      --ok: #6fd08f;
+      --ok-bg: #173323;
+      --info: #8db4ff;
+      --info-bg: #1a2a4a;
+      --warn: #f2c35b;
+      --warn-bg: #3a2e12;
+      --err: #ff8a80;
+      --err-bg: #3d1a18;
+      --idle: #b3b9c6;
+      --idle-bg: #262b35;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  .muted { color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin-bottom: 16px; }
+  .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .toolbar .spacer { flex: 1; }
+  button {
+    font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 7px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button:disabled { opacity: .5; cursor: default; }
+  label.check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+  #summary { margin-top: 14px; padding: 10px 12px; border-radius: 7px; background: var(--idle-bg); }
+  #summary.ok { background: var(--ok-bg); color: var(--ok); }
+  #summary.err { background: var(--err-bg); color: var(--err); }
+  #summary.info { background: var(--info-bg); color: var(--info); }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  td.nowrap { white-space: nowrap; }
+  .scrip { font-weight: 700; }
+  .owner { display: block; font-size: 12px; color: var(--muted); }
+  .detail { display: block; font-size: 12px; color: var(--err); margin-top: 3px; white-space: normal; max-width: 420px; }
+  .tag {
+    display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap;
+    color: var(--idle); background: var(--idle-bg);
+  }
+  .tag.ok, .tag.applied, .tag.new { color: var(--ok); background: var(--ok-bg); }
+  .tag.new { outline: 1px solid currentColor; }
+  .tag.open, .tag.pending, .tag.dry { color: var(--warn); background: var(--warn-bg); }
+  .tag.busy { color: var(--info); background: var(--info-bg); }
+  .tag.failed, .tag.error { color: var(--err); background: var(--err-bg); }
+  .tag.ignored, .tag.none { opacity: .7; }
+  .empty { color: var(--muted); padding: 6px 0; }
+  .ignored-list { margin-top: 10px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>MeroShare Apply</h1>
+    <span id="accountsInfo" class="muted"></span>
+  </header>
+
+  <section class="card">
+    <div class="toolbar">
+      <button id="checkBtn" class="primary">Check open issues</button>
+      <button id="applyBtn" disabled>Apply</button>
+      <label class="check"><input type="checkbox" id="dryRun"> Dry run</label>
+      <span class="spacer"></span>
+      <span id="progress" class="muted"></span>
+    </div>
+    <div id="summary">Click "Check open issues" to log in to every account and see what is open.</div>
+  </section>
+
+  <section class="card" id="issuesCard" hidden>
+    <h2>Open issues</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th></th><th>Scrip</th><th>Company</th><th>Type</th><th>Closes</th><th>Applied</th></tr>
+        </thead>
+        <tbody id="issuesBody"></tbody>
+      </table>
+    </div>
+    <div id="ignoredList" class="ignored-list"></div>
+  </section>
+
+  <section class="card">
+    <h2>Accounts</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr id="accountsHead"></tr></thead>
+        <tbody id="accountsBody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === "class") node.className = value;
+    else if (key === "text") node.textContent = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (key in node && typeof value === "boolean") node[key] = value;
+    else node.setAttribute(key, value);
+  }
+  for (const child of children.flat()) if (child !== undefined && child !== null) node.append(child);
+  return node;
+}
+
+const state = {
+  accounts: [],
+  rows: new Map(),
+  issues: new Map(),
+  cells: new Map(),
+  selected: new Set(),
+  checked: false,
+  busy: false,
+  summary: { text: "", kind: "" },
+};
+
+const cellKey = (account, id) => `${account}|${id}`;
+
+function wantedIssues() {
+  return [...state.issues.values()].filter((i) => i.wanted);
+}
+
+function pendingAccounts(ids) {
+  return state.accounts.filter((a) => ids.some((id) => state.cells.get(cellKey(a, id))?.pending));
+}
+
+function setSummary(text, kind = "") {
+  state.summary = { text, kind };
+}
+
+function render() {
+  renderIssues();
+  renderAccounts();
+
+  const summary = $("summary");
+  summary.textContent = state.summary.text;
+  summary.className = state.summary.kind;
+
+  const ids = wantedIssues().filter((i) => state.selected.has(i.companyShareId)).map((i) => i.companyShareId);
+  const pending = pendingAccounts(ids);
+  const dry = $("dryRun").checked;
+  $("checkBtn").disabled = state.busy || !state.accounts.length;
+  $("applyBtn").disabled = state.busy || !pending.length;
+  $("applyBtn").textContent = pending.length
+    ? `${dry ? "Dry run" : "Apply"} for ${pending.length} account${pending.length === 1 ? "" : "s"}`
+    : "Apply";
+  $("applyBtn").className = pending.length && !state.busy ? "primary" : "";
+  $("checkBtn").className = pending.length ? "" : "primary";
+  $("dryRun").disabled = state.busy;
+}
+
+function renderIssues() {
+  const wanted = wantedIssues();
+  const ignored = [...state.issues.values()].filter((i) => !i.wanted);
+  $("issuesCard").hidden = !state.issues.size;
+
+  $("issuesBody").replaceChildren(
+    ...wanted.map((issue) => {
+      const id = issue.companyShareId;
+      let done = 0;
+      let total = 0;
+      for (const a of state.accounts) {
+        const kind = state.cells.get(cellKey(a, id))?.kind;
+        if (!kind || kind === "ignored") continue;
+        total++;
+        if (kind === "applied" || kind === "new") done++;
+      }
+      return el("tr", {},
+        el("td", {}, el("input", {
+          type: "checkbox",
+          checked: state.selected.has(id),
+          disabled: state.busy,
+          onchange: (e) => {
+            if (e.target.checked) state.selected.add(id);
+            else state.selected.delete(id);
+            render();
+          },
+        })),
+        el("td", { class: "scrip", text: issue.scrip }),
+        el("td", { text: issue.companyName }),
+        el("td", { class: "nowrap", text: `${issue.shareTypeName} / ${issue.shareGroupName}` }),
+        el("td", { class: "nowrap", text: issue.issueCloseDate ?? "-" }),
+        el("td", {}, el("span", { class: `tag ${done === total && total ? "ok" : "pending"}`, text: `${done} / ${total}` })),
+      );
+    }),
+  );
+  if (!wanted.length && state.issues.size) {
+    $("issuesBody").append(el("tr", {}, el("td", { colspan: 6, class: "empty", text: "Nothing open that matches your settings." })));
+  }
+
+  $("ignoredList").textContent = ignored.length
+    ? `Ignored by your settings: ${ignored.map((i) => `${i.scrip} (${i.reason})`).join(", ")}`
+    : "";
+}
+
+function renderAccounts() {
+  const wanted = wantedIssues();
+  $("accountsHead").replaceChildren(
+    el("th", { text: "Account" }),
+    el("th", { text: "Status" }),
+    ...wanted.map((i) => el("th", { text: i.scrip, title: i.companyName })),
+  );
+
+  if (!state.accounts.length) {
+    $("accountsBody").replaceChildren(el("tr", {}, el("td", { colspan: 2, class: "empty", text: "No enabled accounts in config.json." })));
+    return;
+  }
+
+  $("accountsBody").replaceChildren(
+    ...state.accounts.map((name) => {
+      const row = state.rows.get(name) ?? { kind: "", label: "Not checked" };
+      return el("tr", {},
+        el("td", { class: "nowrap" },
+          el("strong", { text: name }),
+          row.owner ? el("span", { class: "owner", text: row.owner }) : null,
+        ),
+        el("td", {},
+          el("span", { class: `tag ${row.kind}`, text: row.label }),
+          row.detail ? el("span", { class: "detail", text: row.detail }) : null,
+        ),
+        ...wanted.map((issue) => {
+          const cell = state.cells.get(cellKey(name, issue.companyShareId));
+          if (!cell) return el("td", {}, el("span", { class: "tag none", text: state.checked ? "Not listed" : "-" }));
+          return el("td", {}, el("span", { class: `tag ${cell.kind}`, text: cell.text, title: cell.title }));
+        }),
+      );
+    }),
+  );
+}
+
+function addIssue(issue, issueState, note) {
+  let meta = state.issues.get(issue.companyShareId);
+  if (!meta) {
+    meta = { ...issue, wanted: false, reason: "" };
+    state.issues.set(issue.companyShareId, meta);
+  }
+  if (issueState === "ignored") {
+    meta.reason ||= note;
+  } else if (!meta.wanted) {
+    meta.wanted = true;
+    state.selected.add(issue.companyShareId);
+  }
+}
+
+function onCheckResult(r) {
+  const row = { owner: r.owner };
+  if (r.error) {
+    Object.assign(row, { kind: "error", label: "Error", detail: r.error });
+  } else {
+    const open = r.issues.filter((i) => i.state === "open").length;
+    Object.assign(row, open
+      ? { kind: "pending", label: `${open} to apply` }
+      : { kind: "ok", label: "Up to date" });
+  }
+  state.rows.set(r.account, row);
+
+  for (const i of r.issues) {
+    addIssue(i, i.state, i.note);
+    const cell =
+      i.state === "applied" ? { kind: "applied", text: "Applied", title: i.note } :
+      i.state === "ignored" ? { kind: "ignored", text: "Ignored", title: i.note } :
+      { kind: "open", text: "Not applied", pending: true };
+    state.cells.set(cellKey(r.account, i.companyShareId), cell);
+  }
+}
+
+function onApplyResult(r, tally) {
+  const row = { owner: r.owner ?? state.rows.get(r.account)?.owner };
+  if (r.error) {
+    tally.errors++;
+    Object.assign(row, { kind: "error", label: "Error", detail: r.error });
+    state.rows.set(r.account, row);
+    return;
+  }
+
+  const failures = [];
+  let applied = 0;
+  for (const x of r.results) {
+    addIssue(x, x.status === "ignored" ? "ignored" : "open", x.message);
+    let cell;
+    if (x.status === "applied") { applied++; tally.applied++; cell = { kind: "new", text: `Applied ${x.kitta}`, title: x.message }; }
+    else if (x.status === "dry-run") { applied++; tally.dry++; cell = { kind: "dry", text: `Would apply ${x.kitta}`, title: x.message, pending: true }; }
+    else if (x.status === "already") { tally.already++; cell = { kind: "applied", text: "Applied", title: x.message }; }
+    else if (x.status === "ignored") { cell = { kind: "ignored", text: "Ignored", title: x.message }; }
+    else { tally.failed++; failures.push(`${x.scrip}: ${x.message}`); cell = { kind: "failed", text: "Failed", title: x.message, pending: true }; }
+    state.cells.set(cellKey(r.account, x.companyShareId), cell);
+  }
+
+  if (failures.length) Object.assign(row, { kind: "error", label: `${failures.length} failed`, detail: failures.join("; ") });
+  else if (applied) Object.assign(row, { kind: "ok", label: tally.dryRun ? `Would apply ${applied}` : `Applied ${applied}` });
+  else Object.assign(row, { kind: "ok", label: "Nothing to apply" });
+  state.rows.set(r.account, row);
+}
+
+async function stream(url, body, onEvent) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `${res.status} ${res.statusText}`);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let nl;
+    while ((nl = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, nl).trim();
+      buffer = buffer.slice(nl + 1);
+      if (!line) continue;
+      const event = JSON.parse(line);
+      if (event.type === "error") throw new Error(event.error);
+      onEvent(event);
+    }
+  }
+}
+
+function setProgress(done, total, verb) {
+  $("progress").textContent = total ? `${verb} ${done} / ${total}` : "";
+}
+
+async function check() {
+  state.busy = true;
+  state.checked = false;
+  state.issues.clear();
+  state.cells.clear();
+  state.selected.clear();
+  for (const a of state.accounts) state.rows.set(a, { kind: "", label: "Waiting" });
+  setSummary(`Checking ${state.accounts.length} account(s)...`, "info");
+  render();
+
+  let done = 0;
+  try {
+    await stream("/api/check", { accounts: state.accounts }, (event) => {
+      if (event.type === "start") {
+        state.rows.set(event.account, { ...state.rows.get(event.account), kind: "busy", label: "Checking..." });
+      } else if (event.type === "result") {
+        onCheckResult(event.result);
+        setProgress(++done, state.accounts.length, "Checked");
+      }
+      render();
+    });
+    state.checked = true;
+
+    const wanted = wantedIssues();
+    const ids = wanted.map((i) => i.companyShareId);
+    const pending = pendingAccounts(ids);
+    const errors = [...state.rows.values()].filter((r) => r.kind === "error").length;
+    if (!wanted.length) {
+      setSummary("No open issues match your settings right now.", errors ? "err" : "");
+    } else {
+      const names = wanted.map((i) => i.scrip).join(", ");
+      setSummary(
+        `${wanted.length} open issue${wanted.length === 1 ? "" : "s"} (${names}). ` +
+        (pending.length ? `${pending.length} account${pending.length === 1 ? "" : "s"} still need to apply.` : "Every account has already applied.") +
+        (errors ? ` ${errors} account${errors === 1 ? "" : "s"} could not be checked.` : ""),
+        pending.length ? "info" : errors ? "err" : "ok",
+      );
+    }
+  } catch (e) {
+    setSummary(`Check failed: ${e.message}`, "err");
+  } finally {
+    state.busy = false;
+    setProgress(0, 0);
+    render();
+  }
+}
+
+async function apply() {
+  const ids = wantedIssues().filter((i) => state.selected.has(i.companyShareId)).map((i) => i.companyShareId);
+  const targets = pendingAccounts(ids);
+  if (!targets.length) return;
+
+  const dryRun = $("dryRun").checked;
+  const scrips = ids.map((id) => state.issues.get(id).scrip).join(", ");
+  const question = dryRun
+    ? `Dry run ${scrips} for ${targets.length} account(s)? Nothing will be applied.`
+    : `Apply for ${scrips} on ${targets.length} account(s)?\n\n${targets.join(", ")}`;
+  if (!confirm(question)) return;
+
+  state.busy = true;
+  for (const a of targets) state.rows.set(a, { ...state.rows.get(a), kind: "", label: "Waiting", detail: "" });
+  setSummary(`${dryRun ? "Dry run for" : "Applying on"} ${targets.length} account(s)...`, "info");
+  render();
+
+  const tally = { dryRun, applied: 0, dry: 0, already: 0, failed: 0, errors: 0 };
+  let done = 0;
+  try {
+    await stream("/api/apply", { accounts: targets, issueIds: ids, dryRun }, (event) => {
+      if (event.type === "start") {
+        state.rows.set(event.account, { ...state.rows.get(event.account), kind: "busy", label: dryRun ? "Checking..." : "Applying..." });
+      } else if (event.type === "result") {
+        onApplyResult(event.result, tally);
+        setProgress(++done, targets.length, dryRun ? "Dry run" : "Applied");
+      }
+      render();
+    });
+
+    const parts = [];
+    if (tally.applied) parts.push(`${tally.applied} applied successfully`);
+    if (tally.dry) parts.push(`${tally.dry} would be applied`);
+    if (tally.already) parts.push(`${tally.already} already applied`);
+    if (tally.failed) parts.push(`${tally.failed} failed`);
+    if (tally.errors) parts.push(`${tally.errors} account${tally.errors === 1 ? "" : "s"} could not log in`);
+    setSummary(
+      `${dryRun ? "Dry run finished" : "Finished"}: ${parts.join(", ") || "nothing to apply"}.`,
+      tally.failed || tally.errors ? "err" : "ok",
+    );
+  } catch (e) {
+    setSummary(`Apply stopped: ${e.message}. Check again to see where each account stands.`, "err");
+  } finally {
+    state.busy = false;
+    setProgress(0, 0);
+    render();
+  }
+}
+
+async function init() {
+  try {
+    const res = await fetch("/api/accounts");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    state.accounts = data.accounts.filter((a) => a.enabled).map((a) => a.name);
+    const disabled = data.accounts.length - state.accounts.length;
+    $("accountsInfo").textContent =
+      `${state.accounts.length} account${state.accounts.length === 1 ? "" : "s"}` +
+      (disabled ? `, ${disabled} disabled` : "");
+    setSummary('Click "Check open issues" to log in to every account and see what is open.');
+  } catch (e) {
+    setSummary(e.message, "err");
+  }
+  render();
+}
+
+$("checkBtn").addEventListener("click", check);
+$("applyBtn").addEventListener("click", apply);
+$("dryRun").addEventListener("change", render);
+init();
+</script>
+</body>
+</html>

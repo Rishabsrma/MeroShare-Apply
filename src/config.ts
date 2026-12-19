@@ -21,6 +21,7 @@ export interface Settings {
   shareGroups: string[];
   skipScrips: string[];
   notifyWhen: NotifyWhen;
+  concurrency: number;
   ntfyTopic?: string;
   telegramBotToken?: string;
   telegramChatId?: string;
@@ -57,6 +58,7 @@ export function loadConfig(): Config {
     shareGroups: s.shareGroups ?? ["Ordinary Shares"],
     skipScrips: (s.skipScrips ?? []).map((x: string) => x.toUpperCase()),
     notifyWhen: s.notifyWhen ?? "changes",
+    concurrency: Math.min(Math.max(Math.floor(Number(s.concurrency) || 3), 1), 10),
     ntfyTopic: s.ntfyTopic || undefined,
     telegramBotToken: s.telegramBotToken || undefined,
     telegramChatId: s.telegramChatId ? String(s.telegramChatId) : undefined,
